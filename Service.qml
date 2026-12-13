@@ -434,6 +434,10 @@ Item {
     firstRun = false
     if (config.day && config.night) return
     var seed = Model.seedPair(themes, currentTheme)
+    // Nobody picked this pair yet, so don't switch to it straight away: the
+    // half of the day under way counts as handled, and the first switch comes
+    // at the next sunrise or sunset, after there's been a chance to look.
+    saveState(period.token, 0)
     updateSettings({ day: config.day || seed.day, night: config.night || seed.night })
   }
 

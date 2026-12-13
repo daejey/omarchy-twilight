@@ -45,8 +45,9 @@ omarchy bar put daejey.twilight --section right
 ```
 
 On first run Twilight takes the theme on screen as one half of the pair (a dark
-theme becomes the night theme) and picks a stock theme for the other. Click the
-icon in the bar to change either.
+theme becomes the night theme) and picks a stock theme for the other. It
+doesn't switch to that pair until the next sunrise or sunset, so there's time to
+click the icon in the bar and change either.
 
 If you used darkman or another day/night switcher, turn it off first: two
 schedulers changing one theme will fight.

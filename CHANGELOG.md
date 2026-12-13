@@ -18,6 +18,9 @@ Found in a live test session, each one fixed and re-run live:
   mode, not only "At login".
 - The keyboard cursor on a wallpaper is now a clear ring (thicker on the one in
   use); before, the picture hid it.
+- A first run no longer switches straight to the pair it picked (a stock theme
+  you never chose, if you installed it on a dark theme in daylight): the first
+  switch waits for the next sunrise or sunset.
 - The header's countdown rounds to whole hours beyond two hours ("in 16 hours"),
   so it fits at night.
 
