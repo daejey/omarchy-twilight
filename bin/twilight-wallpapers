@@ -81,7 +81,17 @@ cmd=${1:-}
 slug=${2:-}
 [[ -n $cmd ]] || die "usage: list|select|add|remove <theme> …" 64
 valid_slug "$slug" || die "not a theme name: $slug" 64
-user_dir="$config/backgrounds/$slug"
+backgrounds_root="$config/backgrounds"
+user_dir="$backgrounds_root/$slug"
+
+# Your additions are only removable from the real folder under the
+# backgrounds root. If <theme> there is a link, or resolves anywhere else, its
+# files still show (Omarchy shows them too) but are never offered for removal,
+# so × can't delete a picture that lives somewhere else.
+user_dir_contained() {
+  [[ ! -L $user_dir ]] || return 1
+  [[ $(realpath -m -- "$user_dir") == "$(realpath -m -- "$backgrounds_root")/$slug" ]]
+}
 
 case $cmd in
 list)
@@ -89,7 +99,9 @@ list)
   if dir=$(theme_dir "$slug"); then
     files_in "$dir/backgrounds" | while IFS= read -r f; do printf '%s\town\n' "$f"; done
   fi
-  files_in "$user_dir" | while IFS= read -r f; do printf '%s\tadded\n' "$f"; done
+  kind=added
+  user_dir_contained || kind=own
+  files_in "$user_dir" | while IFS= read -r f; do printf '%s\t%s\n' "$f" "$kind"; done
   ;;
 
 select)
@@ -154,6 +166,7 @@ add)
 
 remove)
   path=${3:-}
+  user_dir_contained || die "$user_dir is not a folder inside $backgrounds_root; nothing removed"
   directly_in "$path" "$user_dir" && media "$path" && [[ -e $path || -L $path ]] \
     || die "only your additions can be removed: $path"
   sel=$(selected_for "$slug")

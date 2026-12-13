@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.2 — 2026-12-13
+
+From the marketplace review:
+
+- If `~/.config/omarchy/backgrounds/<theme>` was a link to another folder, its
+  pictures were offered for removal, and × deleted the file in that folder.
+  Pictures in a linked folder still show, but only a real folder under
+  `~/.config/omarchy/backgrounds/` has removable additions, and the helper
+  checks this again before deleting anything.
+
 ## 1.2.1 — 2026-12-13
 
 Found in a live test session, each one fixed and re-run live:
