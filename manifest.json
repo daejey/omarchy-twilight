@@ -5,7 +5,7 @@
   "version": "1.2.2",
   "author": "daejey",
   "license": "MIT",
-  "description": "Switches between your day and night themes at sunrise and sunset, without interrupting a game, a video or anything fullscreen.",
+  "description": "Automatic dark mode for Omarchy: switches between your day and night themes at sunrise and sunset or on a fixed schedule, with wallpapers for each. Waits while a game, a video or anything fullscreen is on.",
   "kinds": ["service", "bar-widget"],
   "keepLoaded": true,
   "entryPoints": {
