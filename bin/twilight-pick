@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Choose Twilight's day or night theme from an Omarchy menu list:
+#   twilight-pick day|night
+# For the optional Omarchy menu rows in the README. The bar panel does the same.
+set -uo pipefail
+slot=${1:-}
+[[ $slot == day || $slot == night ]] || { echo "Usage: twilight-pick day|night" >&2; exit 64; }
+id=daejey.twilight
+
+current=$(omarchy-shell "$id" status 2>/dev/null | jq -r --arg s "$slot" '.[$s] // empty')
+selected=$(sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$current")
+mapfile -t themes < <(omarchy-theme-list)
+
+if choice=$(omarchy-menu-select "Set $slot theme" "${themes[@]}" -- --selected "$selected"); then
+  [[ -n $choice ]] && omarchy-shell "$id" "set${slot^}" "$choice" >/dev/null
+else
+  # The list has no parent menu, so Escape reopens Twilight's submenu instead.
+  omarchy-menu summon trigger.toggle.twilight >/dev/null 2>&1 &
+fi

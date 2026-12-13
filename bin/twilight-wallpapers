@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Wallpapers for one theme, as Omarchy sees them: the theme's own backgrounds
+# plus your additions in ~/.config/omarchy/backgrounds/<theme>/, the same two
+# folders Omarchy's background switcher and `omarchy theme bg next` use.
+#
+#   twilight-wallpapers list <theme>          selected<TAB>path, then path<TAB>own|added per file
+#   twilight-wallpapers select <theme> <path> show it now, or remember it for that theme
+#   twilight-wallpapers add <theme> [file…]   copy images in (no files: open the file chooser)
+#   twilight-wallpapers remove <theme> <path> delete one of your additions
+#
+# Paths arrive as arguments, never through a shell string, and only files with
+# the extensions Omarchy itself shows are accepted.
+set -uo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy"
+current_theme_dir="$state/current/theme"
+current_link="$state/current/background"
+remembered_dir="$state/theme-backgrounds"
+exts="jpg jpeg png gif bmp webp mp4 m4v mov webm mkv avi"
+
+die() { echo "twilight-wallpapers: $1" >&2; exit "${2:-1}"; }
+
+valid_slug() { [[ $1 =~ ^[a-z0-9][a-z0-9._-]{0,63}$ && $1 != *..* ]]; }
+
+media() {
+  local ext=${1##*.}
+  [[ $1 == *.* && " $exts " == *" ${ext,,} "* ]]
+}
+
+# Whether a path is a file directly inside a folder. The file itself may be a
+# link (Omarchy lists links too), so only its folder is resolved.
+directly_in() {
+  local file=$1 dir=$2
+  [[ -n $file && $file != *$'\n'* ]] || return 1
+  [[ $(realpath -m -- "$(dirname -- "$file")") == "$(realpath -m -- "$dir")" ]]
+}
+
+current_name() { cat "$state/current/theme.name" 2>/dev/null; }
+
+# The theme's own folder: yours shadows a stock theme of the same name.
+theme_dir() {
+  local base
+  for base in "$config/themes" "${OMARCHY_PATH:-/usr/share/omarchy}/themes" /usr/share/omarchy/themes; do
+    [[ -d $base/$1 ]] && { echo "$base/$1"; return 0; }
+  done
+  return 1
+}
+
+files_in() {
+  [[ -d $1 ]] || return 0
+  find -L "$1" -maxdepth 1 -type f -print0 2>/dev/null | sort -z | while IFS= read -r -d '' f; do
+    # One line per file: a name with a newline or tab can't be listed safely.
+    [[ $f == *$'\n'* || $f == *$'\t'* ]] && continue
+    media "$f" && printf '%s\n' "$f"
+  done
+  return 0
+}
+
+# Omarchy shows the current theme from a staged copy, so a path into that copy
+# names the same file in the theme's own folder.
+canonical() {
+  local path=$1 slug=$2 dir
+  if [[ $path == "$current_theme_dir/backgrounds/"* ]] && dir=$(theme_dir "$slug"); then
+    path="$dir/backgrounds/${path##*/}"
+  fi
+  printf '%s\n' "$path"
+}
+
+selected_for() {
+  local slug=$1 path=""
+  if [[ $(current_name) == "$slug" ]]; then
+    path=$(readlink "$current_link" 2>/dev/null)
+  else
+    path=$(head -n 1 "$remembered_dir/$slug" 2>/dev/null)
+  fi
+  [[ -n $path ]] && canonical "$path" "$slug"
+}
+
+cmd=${1:-}
+slug=${2:-}
+[[ -n $cmd ]] || die "usage: list|select|add|remove <theme> …" 64
+valid_slug "$slug" || die "not a theme name: $slug" 64
+user_dir="$config/backgrounds/$slug"
+
+case $cmd in
+list)
+  printf 'selected\t%s\n' "$(selected_for "$slug")"
+  if dir=$(theme_dir "$slug"); then
+    files_in "$dir/backgrounds" | while IFS= read -r f; do printf '%s\town\n' "$f"; done
+  fi
+  files_in "$user_dir" | while IFS= read -r f; do printf '%s\tadded\n' "$f"; done
+  ;;
+
+select)
+  path=${3:-}
+  [[ -f $path ]] && media "$path" || die "not a wallpaper: $path"
+  # Only the theme's own wallpapers and your additions: what Omarchy would show.
+  dir=$(theme_dir "$slug") || dir=/nonexistent
+  own=false
+  if directly_in "$path" "$dir/backgrounds"; then own=true
+  elif ! directly_in "$path" "$user_dir"; then die "not one of $slug's wallpapers: $path"; fi
+  name=${path##*/}
+  # Omarchy names a theme's own pictures by the staged copy it shows on screen
+  # (~/.local/state/omarchy/current/theme/backgrounds/<name>). Its "next" and
+  # its restore compare paths exactly, so use the same form, for the theme on
+  # screen and for one that isn't; omarchy-theme-set maps it by name.
+  if $own; then target="$current_theme_dir/backgrounds/$name"
+  else target="$(realpath -m -- "$(dirname -- "$path")")/$name"; fi
+  if [[ $(current_name) == "$slug" ]]; then
+    [[ -f $target ]] || target=$path
+    exec omarchy-theme-bg-set "$target"
+  fi
+  # Not on screen: Omarchy restores this one the next time the theme is set.
+  mkdir -p "$remembered_dir"
+  tmp=$(mktemp "$remembered_dir/.twilight.XXXXXX") || die "cannot write $remembered_dir"
+  printf '%s\n' "$target" >"$tmp" && mv -f -- "$tmp" "$remembered_dir/$slug"
+  ;;
+
+add)
+  shift 2
+  files=("$@")
+  if (( ${#files[@]} == 0 )); then
+    picked=$(omarchy-file-select --title "Add wallpapers for $slug" --multiple --extensions "$exts")
+    case $? in
+      0) mapfile -t files <<<"$picked" ;;
+      1) exit 0 ;;                                  # nothing picked
+      *) die "the file chooser could not open" ;;
+    esac
+  fi
+  (( ${#files[@]} > 0 )) || exit 0
+  mkdir -p "$user_dir" || die "cannot create $user_dir"
+  added=0
+  for src in "${files[@]}"; do
+    [[ -f $src ]] && media "$src" || { echo "skipped: $src" >&2; continue; }
+    name=${src##*/}
+    name=${name//$'\t'/ }
+    name=${name//$'\n'/ }
+    dest="$user_dir/$name"
+    # The same picture twice is skipped; a different one with the same name gets a number.
+    n=2
+    while [[ -e $dest ]] && ! cmp -s -- "$src" "$dest"; do
+      dest="$user_dir/${name%.*}-$n.${name##*.}"
+      (( n++ > 99 )) && die "too many files named $name"
+    done
+    if [[ ! -e $dest ]]; then
+      cp --reflink=auto -- "$src" "$dest" || { echo "could not copy: $src" >&2; continue; }
+    fi
+    printf '%s\n' "$dest"
+    added=$((added + 1))
+  done
+  (( added > 0 ))
+  ;;
+
+remove)
+  path=${3:-}
+  directly_in "$path" "$user_dir" && media "$path" && [[ -e $path || -L $path ]] \
+    || die "only your additions can be removed: $path"
+  sel=$(selected_for "$slug")
+  [[ ${sel##*/} == "${path##*/}" && $(dirname -- "$sel") == "$(dirname -- "$path")" ]] \
+    && die "it is the theme's wallpaper now; pick another first" 3
+  rm -f -- "$path"
+  ;;
+
+*)
+  die "unknown command: $cmd" 64
+  ;;
+esac

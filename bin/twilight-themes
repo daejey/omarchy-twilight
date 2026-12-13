@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Prints "slug<TAB>mode" for every installed Omarchy theme, where mode is the
+# "light" or "dark" its colors.toml declares (empty when it declares neither).
+# Your own themes shadow stock ones of the same name, as they do in Omarchy.
+set -uo pipefail
+stock="${OMARCHY_PATH:-/usr/share/omarchy}/themes"
+user="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/themes"
+declare -A seen=()
+
+for dir in "$user"/*/ "$stock"/*/; do
+  [[ -d $dir ]] || continue
+  slug=$(basename "$dir")
+  [[ -n ${seen[$slug]:-} ]] && continue
+  seen[$slug]=1
+  mode=$(sed -nE 's/^[[:space:]]*mode[[:space:]]*=[[:space:]]*"(light|dark)".*/\1/p' "$dir/colors.toml" 2>/dev/null | head -n 1)
+  printf '%s\t%s\n' "$slug" "$mode"
+done

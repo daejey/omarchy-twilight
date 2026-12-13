@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Prints "<zone><TAB><ISO 6709 coordinates>" for the system time zone, from
+# tzdata's own tables. A zone's reference city is close enough for sunrise and
+# sunset, and this needs no network and no configuration. Prints nothing when
+# the zone has no place (UTC) or cannot be found.
+set -uo pipefail
+zoneinfo="${TZDIR:-/usr/share/zoneinfo}"
+zone=$(timedatectl show -p Timezone --value 2>/dev/null)
+if [[ -z $zone || $zone == n/a ]]; then
+  link=$(readlink -f /etc/localtime 2>/dev/null)
+  zone="${link#"$zoneinfo"/}"
+fi
+[[ -n $zone && $zone != /* && $zone != *..* ]] || exit 0
+
+lookup() {
+  local table
+  for table in "$zoneinfo/zone1970.tab" "$zoneinfo/zone.tab"; do
+    [[ -f $table ]] || continue
+    awk -F'\t' -v z="$1" '$1 !~ /^#/ && $3 == z { print z "\t" $2; found = 1; exit } END { exit !found }' "$table" && return 0
+  done
+  return 1
+}
+
+lookup "$zone" && exit 0
+# Old names (US/Eastern, Europe/Kiev) are links to a zone that is in the tables.
+target=$(readlink -f "$zoneinfo/$zone" 2>/dev/null)
+[[ -n $target && $target == "$zoneinfo"/* ]] && lookup "${target#"$zoneinfo"/}" && exit 0
+while IFS= read -r twin; do
+  lookup "${twin#"$zoneinfo"/}" && exit 0
+done < <(find "$zoneinfo" -samefile "$zoneinfo/$zone" 2>/dev/null)
+exit 0

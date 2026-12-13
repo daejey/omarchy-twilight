@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "daejey.twilight",
+  "name": "Twilight",
+  "version": "1.2.0",
+  "author": "daejey",
+  "license": "MIT",
+  "description": "Switches between your day and night themes at sunrise and sunset, without interrupting a game, a video or anything fullscreen.",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Twilight",
+    "description": "Day or night at a glance, with the day/night theme pair and schedule.",
+    "category": "Appearance",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
