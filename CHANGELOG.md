@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.1 — 2026-12-13
+
+Found in a live test session, each one fixed and re-run live:
+
+- The first screen capture after a shell restart (a screenshot will do) was
+  remembered as still running, so every later switch waited for "screen
+  sharing" that wasn't there. Hyprland reports each capture in an old and a new
+  format, and the old format's "stopped" was being ignored.
+- A switch could go ahead during a screen recording: the check for apps keeping
+  the screen awake came back first, and the switch was decided before the
+  recording check had answered. It now waits for both.
+- Timed wallpaper cycling could run up to an hour late, because nothing woke
+  Twilight for it between sunrise and sunset; it now changes on time (due
+  14:38:26, changed 14:38:27). It also re-checks every half minute while a
+  change is held, and waits for the desktop to settle after a start in every
+  mode, not only "At login".
+- The keyboard cursor on a wallpaper is now a clear ring (thicker on the one in
+  use); before, the picture hid it.
+- The header's countdown rounds to whole hours beyond two hours ("in 16 hours"),
+  so it fits at night.
+
 ## 1.2.0 — 2026-12-13
 
 - Waits while you share or record your screen, as it does for games and

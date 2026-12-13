@@ -375,15 +375,17 @@ Panel {
             foreground: root.foreground
             accent: root.accent
           }
-          // A picture covers the surface's fill, so the one in use also gets
-          // an accent ring over it, in the theme's corner shape.
+          // A picture covers the surface's fill, where the cursor and the
+          // selection would show, so both get a ring over it in the theme's
+          // corner shape: accent for the one in use, the text colour for the
+          // cursor, and a thicker accent ring when the cursor is on the one in use.
           Rectangle {
             anchors.fill: parent
-            visible: tile.chosen
+            visible: (tile.chosen || tile.cursor) && !tile.isAdd
             color: "transparent"
             radius: Style.cornerRadius
-            border.width: Math.max(2, Style.spacing.xxs)
-            border.color: root.accent
+            border.width: Math.max(2, Style.spacing.xxs) * (tile.chosen && tile.cursor ? 2 : 1)
+            border.color: tile.chosen ? root.accent : root.foreground
             z: 1
           }
           // The picture, inset far enough that the cursor and selection ring

@@ -385,3 +385,33 @@ test("hold log: what a wait is for, safe to log and store", () => {
   assert.equal(h[0].heldFor, "")
   assert.equal(M.recordSwitch([], { at: 5, from: "a", to: "b", reason: "idle", held: 60000, heldFor: "fullscreen" })[0].heldFor, "fullscreen")
 })
+
+test("screencast events: v1 then v2 pairs, as Hyprland sends a screenshot", () => {
+  // Shell just started: the first capture's v1 start comes before any v2.
+  let s = { captures: {}, v2: false }
+  for (const [n, d] of [["screencast", "1,monitor"], ["screencastv2", "1,monitor,DP-1"],
+                        ["screencast", "0,monitor"], ["screencastv2", "0,monitor,DP-1"]]) s = M.screencastEvent(s, n, d)
+  assert.deepEqual(s, { captures: {}, v2: true })
+  // A share running while a screenshot comes and goes stays counted.
+  s = M.screencastEvent(s, "screencastv2", "1,window,firefox")
+  s = M.screencastEvent(s, "screencast", "1,monitor")
+  s = M.screencastEvent(s, "screencastv2", "1,monitor,DP-1")
+  s = M.screencastEvent(s, "screencastv2", "0,monitor,DP-1")
+  assert.deepEqual(Object.keys(s.captures), ["window,firefox"])
+  // Older Hyprland, v1 only, still pairs up.
+  let old = M.screencastEvent(undefined, "screencast", "1,monitor")
+  old = M.screencastEvent(old, "screencast", "0,monitor")
+  assert.deepEqual(old, { captures: {}, v2: false })
+  assert.equal(M.screencastEvent(old, "workspace", "2"), old)
+})
+
+test("nextCycleAt: when the timer should wake for a timed wallpaper change", () => {
+  const H = 3600000, base = { cycle: true, every: "1h", cycledAt: 10 * H, switchedAt: 0, startedAt: 0 }
+  assert.equal(M.nextCycleAt(base), 11 * H)
+  assert.equal(M.nextCycleAt({ ...base, switchedAt: 10.5 * H }), 11.5 * H)   // a theme change restarts the count
+  assert.equal(M.nextCycleAt({ ...base, every: "30m" }), 10.5 * H)
+  assert.equal(M.nextCycleAt({ ...base, startedAt: 12 * H }), 12 * H + M.LOGIN_SETTLE_MS) // overdue at start: after settling
+  assert.equal(M.nextCycleAt({ ...base, every: "login" }), 0)
+  assert.equal(M.nextCycleAt({ ...base, cycle: false }), 0)
+  assert.equal(M.nextCycleAt({ ...base, cycledAt: 0 }), 0)
+})

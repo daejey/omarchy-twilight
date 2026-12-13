@@ -69,10 +69,9 @@ Item {
   // Screen sharing and recording, as Hyprland announces it. A capture that
   // started before the shell did is missed; one whose end was missed stops
   // counting after a few hours.
-  property var captures: ({})
+  property var captureState: ({ captures: {}, v2: false })
   property double captureSince: 0
-  property bool captureV2: false
-  readonly property bool capturing: Object.keys(captures).length > 0
+  readonly property bool capturing: Object.keys(captureState.captures).length > 0
   // A screen recording, which Omarchy's recorder makes without telling
   // Hyprland. Asked alongside the idle status, only when something is due.
   property bool recording: false
@@ -116,7 +115,7 @@ Item {
     now = new Date()
     if (capturing && Date.now() - captureSince > Model.SHARING_STALE_MS) {
       console.warn("twilight: no end of screen sharing heard for hours, no longer waiting for it")
-      captures = {}
+      captureState = { captures: {}, v2: captureState.v2 }
     }
     var p = period
     var due = config.enabled && wantedTheme !== "" && saved.handled !== p.token
@@ -195,10 +194,15 @@ Item {
     waitLine = line
   }
 
+  // Wake for whichever comes first: the next sunrise or sunset, or the next
+  // timed wallpaper change; at least once an hour either way.
   function armTimer() {
     transitionTimer.stop()
-    if (!period.next) return
-    var delay = period.next.getTime() - Date.now() + 1000
+    var t = Date.now()
+    var delay = period.next ? period.next.getTime() - t + 1000 : 3600000
+    var cycleAt = Model.nextCycleAt({ cycle: config.cycle, every: config.cycleEvery,
+      cycledAt: saved.cycledAt, switchedAt: switchedAt, startedAt: startedAt })
+    if (cycleAt > 0) delay = Math.min(delay, cycleAt - t + 1000)
     transitionTimer.interval = Math.max(1000, Math.min(delay, 3600000))
     transitionTimer.start()
   }
@@ -549,11 +553,9 @@ Item {
       if (!event) return
       var name = String(event.name)
       if (name !== "screencast" && name !== "screencastv2") return
-      if (name === "screencastv2") root.captureV2 = true
-      else if (root.captureV2) return
       var was = root.sharing
       var had = root.capturing
-      root.captures = Model.applyScreencast(root.captures, event.data)
+      root.captureState = Model.screencastEvent(root.captureState, name, String(event.data))
       if (root.capturing && !had) root.captureSince = Date.now()
       if (root.sharing !== was) Qt.callLater(root.evaluate)
     }
@@ -563,13 +565,20 @@ Item {
     if (!idleProbe.running) idleProbe.running = true
     if (!recordProbe.running) recordProbe.running = true
   }
+  // Decide only once both answers are in: deciding on the first one alone
+  // switched during a recording whose check was still running.
+  function probeDone() {
+    if (idleProbe.running || recordProbe.running) return
+    busyCheckedAt = Date.now()
+    Qt.callLater(evaluate)
+  }
 
   Process {
     id: recordProbe
     command: ["omarchy-capture-screenrecording", "--status"]
     onExited: function (exitCode) {
-      var on = exitCode === 0
-      if (on !== root.recording) { root.recording = on; Qt.callLater(root.evaluate) }
+      root.recording = exitCode === 0
+      root.probeDone()
     }
   }
 
@@ -580,10 +589,7 @@ Item {
       waitForEnd: true
       onStreamFinished: root.busyApp = Model.parseIdleStatus(text)
     }
-    onExited: {
-      root.busyCheckedAt = Date.now()
-      Qt.callLater(root.evaluate)
-    }
+    onExited: root.probeDone()
   }
 
   Process {
@@ -721,17 +727,17 @@ Item {
     }
   }
 
-  // "Each login" moves on once the desktop has settled.
+  // A wallpaper change due at start waits for the desktop to settle, then goes.
   Timer {
     interval: Model.LOGIN_SETTLE_MS + 1000
-    running: root.ready && root.config.cycle && root.config.cycleEvery === "login"
+    running: root.ready && root.config.cycle
     onTriggered: root.evaluate()
   }
 
-  // While a switch waits, look again every half minute.
+  // While a switch or a wallpaper change waits, look again every half minute.
   Timer {
     interval: 30000
-    running: root.pending
+    running: root.pending || root.cycleHolding
     repeat: true
     onTriggered: root.evaluate()
   }

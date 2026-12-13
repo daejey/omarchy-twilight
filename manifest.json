@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "daejey.twilight",
   "name": "Twilight",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "daejey",
   "license": "MIT",
   "description": "Switches between your day and night themes at sunrise and sunset, without interrupting a game, a video or anything fullscreen.",

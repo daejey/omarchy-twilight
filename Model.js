@@ -109,6 +109,33 @@ function applyScreencast(active, data) {
   return next
 }
 
+// When the next timed wallpaper change falls due, as a time in ms, or 0 when
+// none is timed (cycling off, "At login", or no start yet). Never before the
+// desktop has settled after a start, so the timer can wake for it.
+function nextCycleAt(i) {
+  if (!i.cycle || i.every === "login") return 0
+  var last = Math.max(i.cycledAt || 0, i.switchedAt || 0)
+  if (!last) return 0
+  var minutes = CYCLE_MINUTES[i.every] || 60
+  return Math.max(last + minutes * 60000, (i.startedAt || 0) + LOGIN_SETTLE_MS)
+}
+
+// One Hyprland event into the capture state { captures, v2 }. Hyprland sends
+// every capture twice: "screencast" (state,kind) and, on newer versions,
+// "screencastv2" (state,kind,name), the old one first. v2 tells two captures of
+// one kind apart, so once it is seen, only v2 counts; whatever the old events
+// recorded before that is dropped, since v2 re-reports it. Without the drop,
+// the first capture after a restart, started in v1, is never stopped.
+function screencastEvent(state, name, data) {
+  var s = state || { captures: {}, v2: false }
+  if (name === "screencastv2") {
+    var base = s.v2 ? s.captures : {}
+    return { captures: applyScreencast(base, data), v2: true }
+  }
+  if (name === "screencast" && !s.v2) return { captures: applyScreencast(s.captures, data), v2: false }
+  return s
+}
+
 // 1.1.0 development builds stored minutes as `cycleMinutes`; read that too.
 function cycleEveryOf(r, fallback) {
   if (CYCLE_CHOICES.indexOf(r.cycleEvery) >= 0) return r.cycleEvery

@@ -44,6 +44,12 @@ QtObject {
   function relative(now) {
     if (!service || !strings || !service.period || !service.period.next) return ""
     var u = Model.until(now, service.period.next)
+    // Minutes only matter when it's close; further off, whole hours read
+    // faster and fit the header at night ("in 16 hours", not "in 15 h 36 min").
+    if (u.hours >= 2) {
+      let h = u.hours + (u.minutes >= 30 ? 1 : 0)
+      return strings.tn("time.hours", h).arg(Commons.I18n.formatNumber(h))
+    }
     if (u.hours === 0) return strings.tn("time.minutes", u.minutes).arg(Commons.I18n.formatNumber(u.minutes))
     if (u.minutes === 0) return strings.tn("time.hours", u.hours).arg(Commons.I18n.formatNumber(u.hours))
     return strings.t("time.hoursMinutes").arg(Commons.I18n.formatNumber(u.hours)).arg(Commons.I18n.formatNumber(u.minutes))
